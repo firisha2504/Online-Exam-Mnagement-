@@ -1,0 +1,31 @@
+{
+  "name": "online-examination-system",
+  "version": "0.1.0",
+  "description": "Cloud-based Online Examination System - AWS Serverless",
+  "type": "module",
+  "private": true,
+  "workspaces": [
+    "frontend",
+    "backend"
+  ],
+  "scripts": {
+    "install:all": "npm install && cd frontend && npm install && cd ../backend && npm install",
+    "dev:frontend": "cd frontend && npm run dev",
+    "build:frontend": "cd frontend && npm run build",
+    "build:backend": "cd backend && npm run build",
+    "build:all": "npm run build:backend && npm run build:frontend",
+    "lint": "npm run lint --workspaces",
+    "test": "npm run test --workspaces",
+    "sam:build": "sam build",
+    "sam:deploy": "sam deploy"
+  },
+  "keywords": [
+    "aws",
+    "serverless",
+    "examination",
+    "education",
+    "cloud-computing"
+  ],
+  "author": "University Project",
+  "license": "MIT"
+}
