@@ -12,6 +12,10 @@ import { MyCourses } from './pages/student/MyCourses';
 import { ExamList } from './pages/exams/ExamList';
 import { CreateExam } from './pages/exams/CreateExam';
 import { TakeExam } from './pages/exams/TakeExam';
+import { GradeSubmission } from './pages/grading/GradeSubmission';
+import { MyResults } from './pages/results/MyResults';
+import { ResultDetailPage } from './pages/results/ResultDetail';
+import { ExamResults } from './pages/results/ExamResults';
 
 function App() {
   return (
@@ -47,6 +51,18 @@ function App() {
             {/* Exam taking - Student only */}
             <Route element={<RoleRoute allowedRoles={['STUDENT']} />}>
               <Route path="/exams/:examId/take" element={<TakeExam />} />
+            </Route>
+            
+            {/* Grading - Instructor and Admin only */}
+            <Route element={<RoleRoute allowedRoles={['INSTRUCTOR', 'ADMINISTRATOR']} />}>
+              <Route path="/submissions/:attemptId/grade" element={<GradeSubmission />} />
+              <Route path="/exams/:examId/results" element={<ExamResults />} />
+            </Route>
+            
+            {/* Results - Student only */}
+            <Route element={<RoleRoute allowedRoles={['STUDENT']} />}>
+              <Route path="/my-results" element={<MyResults />} />
+              <Route path="/results/:resultId" element={<ResultDetailPage />} />
             </Route>
             
             {/* Student routes */}

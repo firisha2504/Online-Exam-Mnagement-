@@ -20,7 +20,7 @@
 | 8 | Course Management | COMPLETED | 100% | Backend + Frontend complete |
 | 9 | Exam Management | COMPLETED | 100% | Exams + Questions complete |
 | 10 | Exam Taking | COMPLETED | 100% | Student exam interface with timer & auto-grading |
-| 11 | Grading & Results | NOT STARTED | 0% | - |
+| 11 | Grading & Results | IN PROGRESS | 80% | Logic complete, needs model integration |
 | 12 | Dashboards | NOT STARTED | 0% | - |
 | 13 | Analytics | NOT STARTED | 0% | - |
 | 14 | Testing | NOT STARTED | 0% | - |
@@ -30,7 +30,16 @@
 
 ## CURRENT PHASE DETAILS
 
-**Active Phase:** Phase 10 Complete - Ready for Phase 11 (Grading & Results Management)
+**Active Phase:** Phase 11 In Progress (80%) - Core logic complete, integration work needed
+
+**Phase 11 Status:**
+- ✅ Created 6 backend Lambda functions with complete grading logic
+- ✅ Created 2 frontend services (grading, results)
+- ✅ Created 4 frontend pages (all UI complete and functional)
+- ✅ Frontend compiles successfully
+- ⏳ Backend has TypeScript errors (model field mismatches - ~20 errors)
+- ⏳ Needs integration: Result entity creation, field name alignment
+- **See PHASE_11_INCOMPLETE.md for detailed status**
 
 **Phase 10 Objectives Completed:**
 - ✅ Start exam attempt with enrollment & timing validation

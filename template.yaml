@@ -707,6 +707,128 @@ Resources:
         Project: OnlineExaminationSystem
         Environment: !Ref Environment
 
+  # Grading Functions
+  GetPendingSubmissionsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-GetPendingSubmissions'
+      CodeUri: backend/
+      Handler: dist/functions/grading/getPendingSubmissions.handler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Events:
+        GetPendingSubmissionsApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGateway
+            Path: /exams/{examId}/submissions
+            Method: get
+            Auth:
+              Authorizer: CognitoAuthorizer
+      Tags:
+        Project: OnlineExaminationSystem
+        Environment: !Ref Environment
+
+  GetSubmissionDetailsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-GetSubmissionDetails'
+      CodeUri: backend/
+      Handler: dist/functions/grading/getSubmissionDetails.handler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Events:
+        GetSubmissionDetailsApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGateway
+            Path: /submissions/{attemptId}
+            Method: get
+            Auth:
+              Authorizer: CognitoAuthorizer
+      Tags:
+        Project: OnlineExaminationSystem
+        Environment: !Ref Environment
+
+  GradeAnswerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-GradeAnswer'
+      CodeUri: backend/
+      Handler: dist/functions/grading/gradeAnswer.handler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Events:
+        GradeAnswerApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGateway
+            Path: /submissions/{attemptId}/questions/{questionId}/grade
+            Method: post
+            Auth:
+              Authorizer: CognitoAuthorizer
+      Tags:
+        Project: OnlineExaminationSystem
+        Environment: !Ref Environment
+
+  # Results Functions
+  GetMyResultsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-GetMyResults'
+      CodeUri: backend/
+      Handler: dist/functions/results/getMyResults.handler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Events:
+        GetMyResultsApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGateway
+            Path: /my-results
+            Method: get
+            Auth:
+              Authorizer: CognitoAuthorizer
+      Tags:
+        Project: OnlineExaminationSystem
+        Environment: !Ref Environment
+
+  GetResultDetailFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-GetResultDetail'
+      CodeUri: backend/
+      Handler: dist/functions/results/getResultDetail.handler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Events:
+        GetResultDetailApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGateway
+            Path: /results/{resultId}
+            Method: get
+            Auth:
+              Authorizer: CognitoAuthorizer
+      Tags:
+        Project: OnlineExaminationSystem
+        Environment: !Ref Environment
+
+  GetExamResultsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-GetExamResults'
+      CodeUri: backend/
+      Handler: dist/functions/results/getExamResults.handler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Events:
+        GetExamResultsApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGateway
+            Path: /exams/{examId}/results
+            Method: get
+            Auth:
+              Authorizer: CognitoAuthorizer
+      Tags:
+        Project: OnlineExaminationSystem
+        Environment: !Ref Environment
+
 #############################################################################
 # Outputs
 #############################################################################
