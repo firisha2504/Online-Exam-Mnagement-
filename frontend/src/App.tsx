@@ -16,6 +16,7 @@ import { GradeSubmission } from './pages/grading/GradeSubmission';
 import { MyResults } from './pages/results/MyResults';
 import { ResultDetailPage } from './pages/results/ResultDetail';
 import { ExamResults } from './pages/results/ExamResults';
+import { Dashboard } from './pages/dashboard/Dashboard';
 
 function App() {
   return (
@@ -29,7 +30,7 @@ function App() {
 
           {/* Protected routes */}
           <Route element={<PrivateRoute />}>
-            <Route path="/dashboard" element={<DashboardPlaceholder />} />
+            <Route path="/dashboard" element={<Dashboard />} />
             
             {/* Course routes - all authenticated users */}
             <Route path="/courses" element={<CourseList />} />
@@ -77,31 +78,6 @@ function App() {
         </Routes>
       </AuthProvider>
     </BrowserRouter>
-  );
-}
-
-// Temporary dashboard placeholder
-function DashboardPlaceholder() {
-  return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="container mx-auto px-4 py-8">
-        <h1 className="text-4xl font-bold text-primary-600 text-center">
-          Dashboard
-        </h1>
-        <p className="text-center text-gray-600 mt-4">
-          Phase 6: Authentication Complete!
-        </p>
-        <div className="mt-8 p-6 bg-white rounded-lg shadow-md max-w-2xl mx-auto">
-          <h2 className="text-2xl font-semibold mb-4">Authentication Working ✅</h2>
-          <p className="text-gray-700">
-            You are now logged in and can access protected routes.
-          </p>
-          <p className="text-sm text-gray-500 mt-4">
-            Dashboards will be implemented in Phase 11.
-          </p>
-        </div>
-      </div>
-    </div>
   );
 }
 
