@@ -17,6 +17,10 @@ import { MyResults } from './pages/results/MyResults';
 import { ResultDetailPage } from './pages/results/ResultDetail';
 import { ExamResults } from './pages/results/ExamResults';
 import { Dashboard } from './pages/dashboard/Dashboard';
+import ExamAnalytics from './pages/analytics/ExamAnalytics';
+import CourseAnalytics from './pages/analytics/CourseAnalytics';
+import StudentAnalytics from './pages/analytics/StudentAnalytics';
+import SystemAnalytics from './pages/analytics/SystemAnalytics';
 
 function App() {
   return (
@@ -69,6 +73,20 @@ function App() {
             {/* Student routes */}
             <Route element={<RoleRoute allowedRoles={['STUDENT']} />}>
               <Route path="/my-courses" element={<MyCourses />} />
+            </Route>
+            
+            {/* Analytics routes */}
+            <Route element={<RoleRoute allowedRoles={['INSTRUCTOR', 'ADMINISTRATOR']} />}>
+              <Route path="/analytics/exams/:examId" element={<ExamAnalytics />} />
+              <Route path="/analytics/courses/:courseId" element={<CourseAnalytics />} />
+            </Route>
+            
+            <Route element={<RoleRoute allowedRoles={['ADMINISTRATOR']} />}>
+              <Route path="/analytics/system" element={<SystemAnalytics />} />
+            </Route>
+            
+            <Route element={<RoleRoute allowedRoles={['STUDENT']} />}>
+              <Route path="/analytics/my-performance" element={<StudentAnalytics />} />
             </Route>
           </Route>
 

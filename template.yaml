@@ -868,3 +868,88 @@ Outputs:
     Value: !Ref AWS::Region
     Export:
       Name: !Sub '${AWS::StackName}-Region'
+
+  # Analytics Functions
+  GetExamAnalyticsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-GetExamAnalytics'
+      CodeUri: backend/
+      Handler: dist/functions/analytics/getExamAnalytics.handler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Timeout: 60
+      Events:
+        GetExamAnalyticsApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGateway
+            Path: /analytics/exams/{examId}
+            Method: get
+            Auth:
+              Authorizer: CognitoAuthorizer
+      Tags:
+        Project: OnlineExaminationSystem
+        Environment: !Ref Environment
+
+  GetCourseAnalyticsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-GetCourseAnalytics'
+      CodeUri: backend/
+      Handler: dist/functions/analytics/getCourseAnalytics.handler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Timeout: 60
+      Events:
+        GetCourseAnalyticsApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGateway
+            Path: /analytics/courses/{courseId}
+            Method: get
+            Auth:
+              Authorizer: CognitoAuthorizer
+      Tags:
+        Project: OnlineExaminationSystem
+        Environment: !Ref Environment
+
+  GetStudentAnalyticsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-GetStudentAnalytics'
+      CodeUri: backend/
+      Handler: dist/functions/analytics/getStudentAnalytics.handler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Timeout: 60
+      Events:
+        GetStudentAnalyticsApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGateway
+            Path: /analytics/students/{studentId}
+            Method: get
+            Auth:
+              Authorizer: CognitoAuthorizer
+      Tags:
+        Project: OnlineExaminationSystem
+        Environment: !Ref Environment
+
+  GetSystemAnalyticsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-GetSystemAnalytics'
+      CodeUri: backend/
+      Handler: dist/functions/analytics/getSystemAnalytics.handler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Timeout: 90
+      Events:
+        GetSystemAnalyticsApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGateway
+            Path: /analytics/system
+            Method: get
+            Auth:
+              Authorizer: CognitoAuthorizer
+      Tags:
+        Project: OnlineExaminationSystem
+        Environment: !Ref Environment
