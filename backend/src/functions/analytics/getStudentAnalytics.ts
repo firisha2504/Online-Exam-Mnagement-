@@ -1,217 +1,127 @@
-import { APIGatewayProxyEvent, APIGatewayProxyResult } from 'aws-lambda';
-import { successResponse, errorResponse } from '../../utils/response';
-import { authMiddleware } from '../../middleware/authMiddleware';
-import { EnrollmentRepository } from '../../repositories/EnrollmentRepository';
-import { ResultRepository } from '../../repositories/ResultRepository';
-import { CourseRepository } from '../../repositories/CourseRepository';
-import { ExamRepository } from '../../repositories/ExamRepository';
-
-const enrollmentRepo = new EnrollmentRepository();
-const resultRepo = new ResultRepository();
-const courseRepo = new CourseRepository();
-const examRepo = new ExamRepository();
-
 /**
- * Get analytics for a specific student
- * GET /analytics/students/{studentId}
- * Roles: Student (own data), Instructor (their course students), Admin
+ * Get Student Analytics Lambda Function
+ * Returns comprehensive analytics for a specific student
  */
-export const handler = async (event: APIGatewayProxyEvent): Promise<APIGatewayProxyResult> => {
+
+import type { APIGatewayProxyEvent, APIGatewayProxyResult } from 'aws-lambda';
+import { successResponse, errorResponse } from '../../utils/response.js';
+import { enrollmentRepository } from '../../repositories/EnrollmentRepository.js';
+import { resultRepository } from '../../repositories/ResultRepository.js';
+import { courseRepository } from '../../repositories/CourseRepository.js';
+import { logger } from '../../utils/logger.js';
+
+export async function handler(event: APIGatewayProxyEvent): Promise<APIGatewayProxyResult> {
   try {
-    // Authentication
-    const authResult = await authMiddleware(event);
-    if (!authResult.success || !authResult.user) {
-      return errorResponse(401, authResult.error || 'Unauthorized');
+    logger.info('Get student analytics request', { pathParameters: event.pathParameters });
+
+    // Get user from request context
+    const userId = event.requestContext.authorizer?.claims?.sub;
+    const userRole = event.requestContext.authorizer?.claims?.['custom:role'];
+
+    if (!userId) {
+      return errorResponse(401, 'UNAUTHORIZED', 'User not authenticated');
     }
 
-    const studentId = event.pathParameters?.studentId;
+    const studentId = event.pathParameters?.id;
     if (!studentId) {
-      return errorResponse(400, 'Student ID is required');
+      return errorResponse(400, 'VALIDATION_ERROR', 'Student ID is required');
     }
 
-    // Authorization check
-    if (authResult.user.role === 'student' && authResult.user.userId !== studentId) {
-      return errorResponse(403, 'Students can only view their own analytics');
+    // Authorization: students can only view their own analytics
+    if (userRole === 'STUDENT' && userId !== studentId) {
+      return errorResponse(403, 'FORBIDDEN', 'Students can only view their own analytics');
     }
 
     // Get all enrollments for this student
-    const enrollments = await enrollmentRepo.getEnrollmentsByStudent(studentId);
-    const activeEnrollments = enrollments.filter(e => e.status === 'ACTIVE');
+    const enrollmentsData = await enrollmentRepository.getCoursesForStudent(studentId);
+    const enrollments = enrollmentsData.enrollments;
+    const activeEnrollments = enrollments.filter(e => e.enrollmentStatus === 'ACTIVE');
 
-    // Get detailed course performance
+    // Get all results for this student
+    const resultsData = await resultRepository.getResultsByStudent(studentId);
+    const results = resultsData.results;
+
+    // Calculate overall statistics
+    const totalExamsAttempted = results.length;
+    const passCount = results.filter(r => r.result === 'PASS').length;
+    const failCount = results.filter(r => r.result === 'FAIL').length;
+
+    let averagePercentage = 0;
+    if (results.length > 0) {
+      const totalPercentage = results.reduce((sum: number, r) => sum + r.percentage, 0);
+      averagePercentage = totalPercentage / results.length;
+    }
+
+    // Get course-wise performance
     const coursePerformance = await Promise.all(
       activeEnrollments.map(async (enrollment) => {
-        const course = await courseRepo.getById(enrollment.courseId);
+        const course = await courseRepository.getCourseById(enrollment.courseId);
         if (!course) return null;
 
-        // For instructors, only show courses they teach
-        if (authResult.user.role === 'instructor' && course.instructorId !== authResult.user.userId) {
-          return null;
+        // Filter results for this course
+        const courseResults = results.filter(r => r.courseId === enrollment.courseId);
+
+        const examsAttempted = courseResults.length;
+        const examsPass = courseResults.filter(r => r.result === 'PASS').length;
+        
+        let courseAverage = 0;
+        if (courseResults.length > 0) {
+          const total = courseResults.reduce((sum: number, r) => sum + r.percentage, 0);
+          courseAverage = total / courseResults.length;
         }
-
-        // Get all exams for this course
-        const exams = await examRepo.getExamsByCourse(enrollment.courseId);
-        const publishedExams = exams.filter(e => e.status === 'PUBLISHED');
-
-        // Get results for this student in this course
-        const results = await Promise.all(
-          publishedExams.map(exam => resultRepo.getByExamAndStudent(exam.examId, studentId))
-        );
-
-        const validResults = results.filter(r => r !== null);
-        const examsCompleted = validResults.length;
-        const examsPass = validResults.filter(r => r!.result === 'PASS').length;
-        const examsFail = validResults.filter(r => r!.result === 'FAIL').length;
-
-        let averagePercentage = 0;
-        let totalMarksObtained = 0;
-        let totalMarksPossible = 0;
-
-        if (validResults.length > 0) {
-          totalMarksObtained = validResults.reduce((sum, r) => sum + r!.obtainedMarks, 0);
-          totalMarksPossible = validResults.reduce((sum, r) => sum + r!.totalMarks, 0);
-          
-          const percentages = validResults.map(r => r!.percentage);
-          averagePercentage = percentages.reduce((sum, p) => sum + p, 0) / percentages.length;
-        }
-
-        // Get exam details
-        const examDetails = validResults.map(result => {
-          const exam = publishedExams.find(e => e.examId === result!.examId);
-          return {
-            examId: result!.examId,
-            examTitle: exam?.title || 'Unknown',
-            obtainedMarks: result!.obtainedMarks,
-            totalMarks: result!.totalMarks,
-            percentage: result!.percentage,
-            grade: result!.grade,
-            result: result!.result,
-            completedAt: result!.completedAt,
-            released: result!.released
-          };
-        }).sort((a, b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime());
 
         return {
           courseId: course.courseId,
-          courseName: course.name,
-          courseCode: course.code,
-          totalExams: publishedExams.length,
-          examsCompleted,
+          courseName: course.courseName,
+          courseCode: course.courseCode,
+          examsAttempted,
           examsPass,
-          examsFail,
-          examsPending: publishedExams.length - examsCompleted,
-          averagePercentage: parseFloat(averagePercentage.toFixed(2)),
-          totalMarksObtained,
-          totalMarksPossible,
-          examDetails,
-          enrolledAt: enrollment.enrolledAt
+          averagePercentage: parseFloat(courseAverage.toFixed(2)),
+          enrollmentDate: enrollment.enrolledAt
         };
       })
     );
 
-    const validCoursePerformance = coursePerformance.filter(c => c !== null);
+    const validCoursePerformance = coursePerformance.filter((p): p is NonNullable<typeof p> => p !== null);
 
-    // Calculate overall statistics
-    const totalCourses = validCoursePerformance.length;
-    const totalExamsAvailable = validCoursePerformance.reduce((sum, c) => sum + c!.totalExams, 0);
-    const totalExamsCompleted = validCoursePerformance.reduce((sum, c) => sum + c!.examsCompleted, 0);
-    const totalExamsPass = validCoursePerformance.reduce((sum, c) => sum + c!.examsPass, 0);
-    const totalExamsFail = validCoursePerformance.reduce((sum, c) => sum + c!.examsFail, 0);
-
-    let overallAverage = 0;
-    if (validCoursePerformance.length > 0) {
-      const courseAverages = validCoursePerformance
-        .map(c => c!.averagePercentage)
-        .filter(avg => avg > 0);
-      
-      if (courseAverages.length > 0) {
-        overallAverage = courseAverages.reduce((sum, avg) => sum + avg, 0) / courseAverages.length;
-      }
-    }
-
-    const completionRate = totalExamsAvailable > 0 
-      ? parseFloat(((totalExamsCompleted / totalExamsAvailable) * 100).toFixed(2))
-      : 0;
-
-    const passRate = totalExamsCompleted > 0
-      ? parseFloat(((totalExamsPass / totalExamsCompleted) * 100).toFixed(2))
-      : 0;
-
-    // Get recent results (last 10 across all courses)
-    const allExamDetails = validCoursePerformance
-      .flatMap(c => c!.examDetails)
-      .sort((a, b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime())
-      .slice(0, 10);
-
-    // Calculate performance trend (last 5 exams)
-    const recentExams = allExamDetails.slice(0, 5);
-    const trend = recentExams.length >= 2 
-      ? recentExams[0].percentage - recentExams[recentExams.length - 1].percentage
-      : 0;
-
-    const trendDirection = trend > 5 ? 'IMPROVING' : trend < -5 ? 'DECLINING' : 'STABLE';
-
-    // Grade distribution
-    const gradeDistribution: Record<string, number> = {
-      'A+': 0, 'A': 0, 'B+': 0, 'B': 0, 'C+': 0, 'C': 0, 'D': 0, 'F': 0
-    };
-
-    allExamDetails.forEach(exam => {
-      if (exam.grade) {
-        gradeDistribution[exam.grade] = (gradeDistribution[exam.grade] || 0) + 1;
-      }
-    });
+    // Performance trend (most recent 10 results)
+    const recentResults = results.slice(0, 10).map(r => ({
+      examId: r.examId,
+      examTitle: r.examTitle,
+      courseId: r.courseId,
+      obtainedMarks: r.obtainedMarks,
+      totalMarks: r.totalMarks,
+      percentage: r.percentage,
+      result: r.result,
+      submittedAt: r.submittedAt
+    }));
 
     const analytics = {
       student: {
         studentId
       },
-      overview: {
-        totalCourses,
-        activeCourses: activeEnrollments.length,
-        totalExamsAvailable,
-        totalExamsCompleted,
-        totalExamsPass,
-        totalExamsFail,
-        examsPending: totalExamsAvailable - totalExamsCompleted,
-        completionRate,
-        passRate,
-        overallAverage: parseFloat(overallAverage.toFixed(2))
-      },
-      performance: {
-        trend: trendDirection,
-        trendValue: parseFloat(trend.toFixed(2)),
-        gradeDistribution,
-        recentResults: allExamDetails
+      overall: {
+        totalCoursesEnrolled: enrollments.length,
+        activeEnrollments: activeEnrollments.length,
+        totalExamsAttempted,
+        passCount,
+        failCount,
+        passRate: totalExamsAttempted > 0 ? parseFloat(((passCount / totalExamsAttempted) * 100).toFixed(2)) : 0,
+        averagePercentage: parseFloat(averagePercentage.toFixed(2))
       },
       coursePerformance: validCoursePerformance,
-      strengths: validCoursePerformance
-        .filter(c => c!.averagePercentage >= 70)
-        .sort((a, b) => b!.averagePercentage - a!.averagePercentage)
-        .slice(0, 3)
-        .map(c => ({
-          courseId: c!.courseId,
-          courseName: c!.courseName,
-          averagePercentage: c!.averagePercentage
-        })),
-      areasForImprovement: validCoursePerformance
-        .filter(c => c!.averagePercentage > 0 && c!.averagePercentage < 70)
-        .sort((a, b) => a!.averagePercentage - b!.averagePercentage)
-        .slice(0, 3)
-        .map(c => ({
-          courseId: c!.courseId,
-          courseName: c!.courseName,
-          averagePercentage: c!.averagePercentage
-        })),
+      recentResults,
       metadata: {
         generatedAt: new Date().toISOString(),
-        dataPoints: totalExamsCompleted
+        dataPoints: totalExamsAttempted
       }
     };
 
-    return successResponse(analytics);
-  } catch (error) {
-    console.error('Error getting student analytics:', error);
-    return errorResponse(500, 'Failed to get student analytics');
+    logger.info('Student analytics retrieved successfully', { studentId });
+
+    return successResponse(200, analytics);
+  } catch (error: any) {
+    logger.error('Get student analytics failed', error);
+    return errorResponse(500, 'INTERNAL_ERROR', 'Failed to get student analytics');
   }
-};
+}

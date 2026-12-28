@@ -1,216 +1,120 @@
-import { APIGatewayProxyEvent, APIGatewayProxyResult } from 'aws-lambda';
-import { successResponse, errorResponse } from '../../utils/response';
-import { authMiddleware } from '../../middleware/authMiddleware';
-import { roleMiddleware } from '../../middleware/roleMiddleware';
-import { ExamRepository } from '../../repositories/ExamRepository';
-import { AttemptRepository } from '../../repositories/AttemptRepository';
-import { ResultRepository } from '../../repositories/ResultRepository';
-import { QuestionRepository } from '../../repositories/QuestionRepository';
-
-const examRepo = new ExamRepository();
-const attemptRepo = new AttemptRepository();
-const resultRepo = new ResultRepository();
-const questionRepo = new QuestionRepository();
-
 /**
- * Get detailed analytics for a specific exam
- * GET /analytics/exams/{examId}
- * Roles: Instructor, Admin
+ * Get Exam Analytics Lambda Function
+ * Returns comprehensive analytics for a specific exam
  */
-export const handler = async (event: APIGatewayProxyEvent): Promise<APIGatewayProxyResult> => {
+
+import type { APIGatewayProxyEvent, APIGatewayProxyResult } from 'aws-lambda';
+import { successResponse, errorResponse } from '../../utils/response.js';
+import { examRepository } from '../../repositories/ExamRepository.js';
+import { resultRepository } from '../../repositories/ResultRepository.js';
+import { courseRepository } from '../../repositories/CourseRepository.js';
+import { logger } from '../../utils/logger.js';
+
+export async function handler(event: APIGatewayProxyEvent): Promise<APIGatewayProxyResult> {
   try {
-    // Authentication
-    const authResult = await authMiddleware(event);
-    if (!authResult.success || !authResult.user) {
-      return errorResponse(401, authResult.error || 'Unauthorized');
+    logger.info('Get exam analytics request', { pathParameters: event.pathParameters });
+
+    // Get user from request context
+    const userId = event.requestContext.authorizer?.claims?.sub;
+    const userRole = event.requestContext.authorizer?.claims?.['custom:role'];
+
+    if (!userId) {
+      return errorResponse(401, 'UNAUTHORIZED', 'User not authenticated');
     }
 
-    // Authorization - Instructor or Admin only
-    const roleCheck = roleMiddleware(['instructor', 'admin']);
-    const roleResult = await roleCheck(event);
-    if (roleResult.statusCode !== 200) {
-      return roleResult;
+    // Only instructors and admins can access analytics
+    if (userRole !== 'INSTRUCTOR' && userRole !== 'ADMINISTRATOR') {
+      return errorResponse(403, 'FORBIDDEN', 'Only instructors and administrators can access analytics');
     }
 
-    const examId = event.pathParameters?.examId;
+    const examId = event.pathParameters?.id;
     if (!examId) {
-      return errorResponse(400, 'Exam ID is required');
+      return errorResponse(400, 'VALIDATION_ERROR', 'Exam ID is required');
     }
 
     // Get exam details
-    const exam = await examRepo.getById(examId);
+    const exam = await examRepository.getExamById(examId);
     if (!exam) {
-      return errorResponse(404, 'Exam not found');
+      return errorResponse(404, 'EXAM_NOT_FOUND', 'Exam not found');
+    }
+
+    // Get course to verify instructor access
+    const course = await courseRepository.getCourseById(exam.courseId);
+    if (!course) {
+      return errorResponse(404, 'COURSE_NOT_FOUND', 'Course not found');
     }
 
     // For instructors, verify they own the course
-    if (authResult.user.role === 'instructor' && exam.instructorId !== authResult.user.userId) {
-      return errorResponse(403, 'Access denied');
+    if (userRole === 'INSTRUCTOR' && course.instructorId !== userId) {
+      return errorResponse(403, 'FORBIDDEN', 'Access denied');
     }
 
-    // Get all attempts for this exam
-    const attempts = await attemptRepo.getAttemptsByExam(examId);
+    // Get all results for this exam
+    const resultsData = await resultRepository.getResultsByExam(examId);
+    const results = resultsData.results;
 
-    // Get all questions for this exam
-    const questions = await questionRepo.getQuestionsByExam(examId);
+    // Calculate statistics
+    const totalSubmissions = results.length;
+    const passCount = results.filter(r => r.result === 'PASS').length;
+    const failCount = results.filter(r => r.result === 'FAIL').length;
 
-    // Calculate overall statistics
-    const totalAttempts = attempts.length;
-    const submittedAttempts = attempts.filter(a => a.status === 'SUBMITTED' || a.status === 'AUTO_SUBMITTED');
-    const completedCount = submittedAttempts.length;
-
-    // Get results for completed attempts
-    const results = await Promise.all(
-      submittedAttempts.map(a => resultRepo.getByAttempt(a.attemptId))
-    );
-    const validResults = results.filter(r => r !== null);
-
-    // Calculate score statistics
     let averageScore = 0;
+    let averagePercentage = 0;
     let highestScore = 0;
     let lowestScore = exam.totalMarks;
-    let passCount = 0;
-    let failCount = 0;
 
-    if (validResults.length > 0) {
-      const scores = validResults.map(r => r!.obtainedMarks);
-      averageScore = scores.reduce((sum, score) => sum + score, 0) / scores.length;
+    if (results.length > 0) {
+      const scores = results.map(r => r.obtainedMarks);
+      const totalScore = scores.reduce((sum: number, score: number) => sum + score, 0);
+      averageScore = totalScore / scores.length;
+      averagePercentage = exam.totalMarks > 0 ? (averageScore / exam.totalMarks) * 100 : 0;
       highestScore = Math.max(...scores);
       lowestScore = Math.min(...scores);
-      passCount = validResults.filter(r => r!.result === 'PASS').length;
-      failCount = validResults.filter(r => r!.result === 'FAIL').length;
     }
 
-    const averagePercentage = exam.totalMarks > 0 ? (averageScore / exam.totalMarks) * 100 : 0;
-    const passRate = completedCount > 0 ? (passCount / completedCount) * 100 : 0;
+    const passRate = totalSubmissions > 0 ? (passCount / totalSubmissions) * 100 : 0;
 
-    // Calculate grade distribution
-    const gradeDistribution = {
-      'A+': 0,
-      'A': 0,
-      'B+': 0,
-      'B': 0,
-      'C+': 0,
-      'C': 0,
-      'D': 0,
-      'F': 0
+    // Score distribution
+    const scoreRanges = {
+      excellent: results.filter(r => r.percentage >= 85).length,
+      good: results.filter(r => r.percentage >= 70 && r.percentage < 85).length,
+      average: results.filter(r => r.percentage >= 55 && r.percentage < 70).length,
+      belowAverage: results.filter(r => r.percentage < 55).length
     };
 
-    validResults.forEach(result => {
-      if (result && result.grade) {
-        gradeDistribution[result.grade as keyof typeof gradeDistribution]++;
-      }
-    });
-
-    // Calculate question-level statistics
-    const questionStats = await Promise.all(
-      questions.map(async (question) => {
-        // Get all answers for this question from submitted attempts
-        const questionAnswers = await Promise.all(
-          submittedAttempts.map(async (attempt) => {
-            const answers = await attemptRepo.getAnswersByAttempt(attempt.attemptId);
-            return answers.find(a => a.questionId === question.questionId);
-          })
-        );
-
-        const validAnswers = questionAnswers.filter(a => a !== undefined);
-        const totalAnswered = validAnswers.length;
-        
-        // For auto-gradable questions, calculate correctness
-        let correctCount = 0;
-        let incorrectCount = 0;
-        let averageMarks = 0;
-
-        if (question.questionType === 'MCQ' || question.questionType === 'TRUE_FALSE') {
-          validAnswers.forEach(answer => {
-            if (answer!.marksAwarded === question.marks) {
-              correctCount++;
-            } else {
-              incorrectCount++;
-            }
-          });
-        }
-
-        // Calculate average marks for this question
-        const marksArray = validAnswers
-          .filter(a => a!.marksAwarded !== undefined)
-          .map(a => a!.marksAwarded!);
-        
-        if (marksArray.length > 0) {
-          averageMarks = marksArray.reduce((sum, marks) => sum + marks, 0) / marksArray.length;
-        }
-
-        const difficultyIndex = question.marks > 0 ? (averageMarks / question.marks) : 0;
-
-        return {
-          questionId: question.questionId,
-          questionText: question.questionText,
-          questionType: question.questionType,
-          marks: question.marks,
-          totalAnswered,
-          correctCount,
-          incorrectCount,
-          averageMarks: parseFloat(averageMarks.toFixed(2)),
-          difficultyIndex: parseFloat(difficultyIndex.toFixed(2)), // Higher = easier
-          successRate: totalAnswered > 0 ? parseFloat(((correctCount / totalAnswered) * 100).toFixed(2)) : 0
-        };
-      })
-    );
-
-    // Calculate time statistics
-    const completionTimes = submittedAttempts
-      .filter(a => a.submittedAt && a.startedAt)
-      .map(a => {
-        const start = new Date(a.startedAt!).getTime();
-        const end = new Date(a.submittedAt!).getTime();
-        return (end - start) / 1000 / 60; // Convert to minutes
-      });
-
-    let averageTime = 0;
-    if (completionTimes.length > 0) {
-      averageTime = completionTimes.reduce((sum, time) => sum + time, 0) / completionTimes.length;
-    }
-
-    // Prepare response
     const analytics = {
       exam: {
         examId: exam.examId,
         title: exam.title,
+        courseId: exam.courseId,
+        courseName: course.courseName,
         totalMarks: exam.totalMarks,
         passingMarks: exam.passingMarks,
-        duration: exam.duration,
-        totalQuestions: questions.length
+        durationMinutes: exam.durationMinutes,
+        status: exam.status
       },
-      participation: {
-        totalAttempts,
-        completedCount,
-        inProgressCount: totalAttempts - completedCount,
-        completionRate: totalAttempts > 0 ? parseFloat(((completedCount / totalAttempts) * 100).toFixed(2)) : 0
-      },
-      performance: {
+      statistics: {
+        totalSubmissions,
+        passCount,
+        failCount,
+        passRate: parseFloat(passRate.toFixed(2)),
         averageScore: parseFloat(averageScore.toFixed(2)),
         averagePercentage: parseFloat(averagePercentage.toFixed(2)),
         highestScore,
-        lowestScore,
-        passCount,
-        failCount,
-        passRate: parseFloat(passRate.toFixed(2))
+        lowestScore
       },
-      gradeDistribution,
-      timeStatistics: {
-        averageCompletionTime: parseFloat(averageTime.toFixed(2)), // in minutes
-        allocatedTime: exam.duration
-      },
-      questionAnalytics: questionStats.sort((a, b) => a.difficultyIndex - b.difficultyIndex), // Sort by difficulty (hardest first)
+      scoreDistribution: scoreRanges,
       metadata: {
         generatedAt: new Date().toISOString(),
-        dataPoints: completedCount
+        dataPoints: totalSubmissions
       }
     };
 
-    return successResponse(analytics);
-  } catch (error) {
-    console.error('Error getting exam analytics:', error);
-    return errorResponse(500, 'Failed to get exam analytics');
+    logger.info('Exam analytics retrieved successfully', { examId });
+
+    return successResponse(200, analytics);
+  } catch (error: any) {
+    logger.error('Get exam analytics failed', error);
+    return errorResponse(500, 'INTERNAL_ERROR', 'Failed to get exam analytics');
   }
-};
+}
