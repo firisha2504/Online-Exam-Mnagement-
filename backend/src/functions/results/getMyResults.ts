@@ -25,19 +25,19 @@ export async function handler(event: APIGatewayProxyEvent): Promise<APIGatewayPr
         const course = exam ? await courseRepository.getCourseById(exam.courseId) : null;
 
         return {
-          resultId: result.resultId,
           examId: result.examId,
-          examTitle: exam?.title || 'Unknown Exam',
+          examTitle: result.examTitle,
           courseId: exam?.courseId,
           courseCode: course?.courseCode || 'Unknown',
-          courseTitle: course?.courseTitle || 'Unknown Course',
+          courseName: course?.courseName || 'Unknown Course',
           totalMarks: result.totalMarks,
-          marksObtained: result.marksObtained,
+          obtainedMarks: result.obtainedMarks,
           percentage: result.percentage,
           grade: result.grade,
-          status: result.status,
-          submittedAt: result.createdAt,
-          gradedAt: result.gradedAt
+          result: result.result,
+          submittedAt: result.submittedAt,
+          gradedAt: result.gradedAt,
+          isReleased: result.isReleased
         };
       })
     );

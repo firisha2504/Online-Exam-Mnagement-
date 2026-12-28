@@ -47,9 +47,9 @@ export async function handler(event: APIGatewayProxyEvent): Promise<APIGatewayPr
     const result = await attemptRepository.getAttemptsByExam(examId);
     const attempts = result.attempts;
 
-    // Filter for completed attempts
+    // Filter for submitted attempts that require manual grading
     const pendingSubmissions = attempts
-      .filter((attempt) => attempt.status === 'COMPLETED')
+      .filter((attempt) => (attempt.status === 'SUBMITTED' || attempt.status === 'AUTO_SUBMITTED') && attempt.requiresManualGrading)
       .map((attempt) => ({
         attemptId: attempt.attemptId,
         studentId: attempt.studentId,

@@ -54,19 +54,21 @@ export async function handler(event: APIGatewayProxyEvent): Promise<APIGatewayPr
 
     const questionsWithAnswers = await Promise.all(
       answers.map(async (answer) => {
-        const question = await questionRepository.getQuestion(answer.examId, answer.questionId);
+        const question = await questionRepository.getQuestion(attempt.examId, answer.questionNumber, answer.questionId);
         
         return {
           questionId: answer.questionId,
+          questionNumber: answer.questionNumber,
           questionText: question?.questionText || '',
-          questionType: question?.type || '',
+          questionType: question?.questionType || 'SHORT_ANSWER',
           marks: question?.marks || 0,
+          selectedOption: answer.selectedOption,
           answerText: answer.answerText,
           marksAwarded: answer.marksAwarded || 0,
           feedback: answer.feedback,
-          // Only show correct answer to instructors/admins or if explicitly allowed
-          correctAnswer: (userRole !== 'STUDENT' || exam?.showAnswers) 
-            ? question?.correctAnswer 
+          // Only show correct answer to instructors/admins or if review is allowed
+          correctAnswers: (userRole !== 'STUDENT' || exam?.allowReview) 
+            ? question?.correctAnswers 
             : undefined
         };
       })
@@ -75,14 +77,14 @@ export async function handler(event: APIGatewayProxyEvent): Promise<APIGatewayPr
     return successResponse(200, {
       resultId: `${result.examId}:${result.studentId}`,
       examId: result.examId,
-      examTitle: exam?.title || 'Unknown Exam',
+      examTitle: result.examTitle,
       studentId: result.studentId,
       attemptId: result.attemptId,
       totalMarks: result.totalMarks,
-      marksObtained: result.obtainedMarks,
+      obtainedMarks: result.obtainedMarks,
       percentage: result.percentage,
       grade: result.grade,
-      status: result.result,
+      result: result.result,
       submittedAt: attempt.submittedAt,
       gradedAt: result.gradedAt,
       questions: questionsWithAnswers,

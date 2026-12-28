@@ -14,7 +14,7 @@ import { userRepository } from '../../repositories/UserRepository.js';
 export async function handler(event: APIGatewayProxyEvent): Promise<APIGatewayProxyResult> {
   try {
     // Authenticate user
-    const user = requireAuth(event);
+    requireAuth(event);
     const userRole = event.requestContext.authorizer?.claims?.['custom:role'];
 
     // Check role authorization
@@ -43,24 +43,26 @@ export async function handler(event: APIGatewayProxyEvent): Promise<APIGatewayPr
     // Get question details for each answer
     const questionsWithAnswers = await Promise.all(
       answers.map(async (answer) => {
-        const question = await questionRepository.getQuestion(answer.examId, answer.questionId);
+        const question = await questionRepository.getQuestion(attempt.examId, answer.questionNumber, answer.questionId);
         return {
           questionId: answer.questionId,
+          questionNumber: answer.questionNumber,
           questionText: question?.questionText || '',
-          questionType: question?.type || '',
+          questionType: question?.questionType || 'SHORT_ANSWER',
           marks: question?.marks || 0,
-          correctAnswer: question?.correctAnswer || '',
+          correctAnswers: question?.correctAnswers || [],
           answerText: answer.answerText,
+          selectedOption: answer.selectedOption,
           marksAwarded: answer.marksAwarded,
           feedback: answer.feedback,
-          savedAt: answer.savedAt
+          lastUpdatedAt: answer.lastUpdatedAt
         };
       })
     );
 
     // Separate auto-graded and manual questions
     const autoGradedQuestions = questionsWithAnswers.filter(
-      (q) => q.questionType === 'MCQ' || q.questionType === 'TRUE_FALSE'
+      (q) => q.questionType === 'MULTIPLE_CHOICE' || q.questionType === 'TRUE_FALSE'
     );
     const manualGradingQuestions = questionsWithAnswers.filter(
       (q) => q.questionType === 'SHORT_ANSWER' || q.questionType === 'ESSAY'
